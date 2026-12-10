@@ -54,10 +54,11 @@ While enabled, stopping a recording waits 0.2 seconds for REAPER to finish, then
 2. In **Align + CC** mode only, optimizes detected continuous CC lanes using tolerance 4 and jitter/fade
    repair, with the same engine as `GPhil_optimizeProjectCC.lua`. Switch/data
    lanes (including sustain) are excluded by automatic detection.
-3. Selects the recorded MIDI items and opens the built-in MIDI editor. Quantize
+3. Gives the recorded items their track's CC lanes (see below).
+4. Selects the recorded MIDI items and opens the built-in MIDI editor. Quantize
    notes manually, close the editor, then record the next part as usual.
 
-The two processing steps share one Undo action. A processing failure restores
+The processing steps share one Undo action. A processing failure restores
 the recorded items and reports the error in the REAPER console. Nothing is
 automatically saved. The last result is in transient ExtState
 `GPhil_PrepareRecordedMidi/last_report`.
@@ -81,10 +82,62 @@ those boundary bars are not collapsed into a single region. Region trims may
 hide or cut off playback of notes beyond the boundary; MIDI events retain
 their source timing and data, and Undo restores the original item edges.
 
+## CC lanes per track group
+
+Each MIDI item stores which CC lanes the editor shows. A new recording takes
+REAPER's last-used lanes, so lanes from one instrument family leak into
+another. Set up a **template item** on each track: a short MIDI item at the
+very start of the project (starting at 0 and ending before the first barline)
+with the lanes you want. Then:
+
+- While either recording mode is on, each new recording gets its track's
+  template lanes, inside the same Undo step. The summary is printed in the
+  console with the rest of the report.
+- `GPhil_fixMidiCcLanes.lua` fixes existing items: the selected ones, or every
+  MIDI item when nothing is selected. One Undo step; the console lists what
+  changed and what was skipped.
+
+A track without a template uses the lanes most tracks use that play the same
+instrument. The instrument is the nearest track with an instrument plugin
+(for example one Vienna Ensemble Pro instance) reached through sends or folder
+parents; sends with MIDI turned off or muted are ignored. With no clear
+majority, or no route to an instrument, the item is left alone and listed as
+skipped.
+
+Only the lane lines change; notes, CC data and item settings are kept. Items
+open in the MIDI editor are skipped by the fix action, because the editor
+writes its own lanes back when it closes: close it and run again. One editor
+shows one set of lanes, so opening items from two groups in the same editor
+window still shows one set of lanes, and REAPER can save that set into the other
+group's items. Run the fix action afterwards if that happens.
+
+## Quantize examples (before and after)
+
+While either mode is on, each recording is also saved as played, before any
+change, so a later tool can learn from how you quantize. Files go to
+`/Volumes/DEV/gphil-quantize-examples` (change it with ExtState
+`GPhil_QuantizeExamples/folder`). Each project gets its own folder, named by an
+id stored in the project, so the first saved example marks the project as
+changed. Only timing and simple note data are kept: position in beats and
+seconds, length, pitch, channel, velocity, mute, plus the bar layout.
+
+- **As played**: `raw/<date-time>_<take>.txt`, one per recording. Overdubs are
+  saved too and marked `source=overdub`.
+- **Finished**: `final/<take>.txt`. Saved when you save the project, for the
+  takes recorded this session whose notes were changed (`label=saved`). Run
+  `GPhil_quantizeExample_save.lua` on selected items, or on the MIDI editor's
+  takes, to mark a take as finished by hand (`label=confirmed`); a confirmed
+  file is not replaced by a later project save unless the notes change.
+
+Saving an example never blocks recording preparation: a failure is reported
+in the console and preparation continues.
+
 Install the entry scripts and `lib/` dependencies together. Align + CC also
 requires `bin/rpp-curve-opt`.
 Tests: `lua tests/midi_record_watch.lua`, `lua tests/midi_record_finish.lua`,
-`lua tests/midi_record_toggle.lua`, `lua tests/midi_item_bounds.lua`, and
+`lua tests/midi_record_toggle.lua`, `lua tests/quantize_examples.lua`,
+`lua tests/midi_cc_lanes.lua`,
+`lua tests/midi_item_bounds.lua`, and
 `lua tests/cc_optimizer.lua`. Note-duration parsing is covered by
 `lua tests/midi_note_bounds.lua`, and region resolution by
 `lua tests/midi_region_bounds.lua`.

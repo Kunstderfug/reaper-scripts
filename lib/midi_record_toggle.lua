@@ -33,6 +33,11 @@ function M.start(api, root, mode, services)
         if previous_section and previous_command then button(previous_section, previous_command, 0) end
     end
     local watcher = watcher_module.new(api)
+    -- Quantize examples: keep each recording as played, and its finished
+    -- version on project save. Tests inject their own (or none).
+    local examples
+    if services then examples = services.examples
+    else examples = dofile(here .. 'quantize_examples.lua').recorder(api) end
     local token = mode .. ':' .. tostring(api.time_precise()) .. ':' .. tostring(command)
     set('running', token); set('mode', mode); set('section', section); set('command', command)
     button(section, command, 1)
@@ -47,6 +52,16 @@ function M.start(api, root, mode, services)
         if get('running') ~= token then return end
         local ok, err = xpcall(function()
             local batch = watcher.poll()
+            if batch and examples then
+                -- Before preparation, so nothing has touched the recording yet.
+                -- A failure here must never stop the preparation itself.
+                local saved, err = pcall(examples.recorded, batch)
+                if not saved then api.ShowConsoleMsg('Saving the quantize example failed:\n' .. tostring(err) .. '\n') end
+            end
+            if examples and not batch then
+                local saved, err = pcall(examples.poll)
+                if not saved then api.ShowConsoleMsg('Saving finished quantize examples failed:\n' .. tostring(err) .. '\n') end
+            end
             if batch then
                 local result = finish.run(api, root, batch, { optimize_cc = mode == 'full', open_all = true })
                 if result then

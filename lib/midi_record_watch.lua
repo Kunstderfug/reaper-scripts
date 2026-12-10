@@ -41,7 +41,7 @@ local function armed_tracks(api, project)
 end
 
 local function recorded_items(api, project, session)
-    local items = {}
+    local items, overdub = {}, {}
     for i = 0, api.CountMediaItems(project) - 1 do
         local item = api.GetMediaItem(project, i)
         local take = api.GetActiveTake(item)
@@ -52,13 +52,18 @@ local function recorded_items(api, project, session)
                 local kind, signature = fingerprint(api, take)
                 changed = kind ~= nil and previous.kind == kind and signature ~= previous.signature
             end
-            if changed then items[#items + 1] = item end
+            if changed then
+                items[#items + 1] = item
+                -- Same take, changed MIDI: new notes were merged into old ones.
+                if previous and previous.take == take then overdub[item] = true end
+            end
         end
     end
-    return items
+    return items, overdub
 end
 
--- Call poll() from a defer loop. It returns { project=..., items={...} } once
+-- Call poll() from a defer loop. It returns { project=..., items={...},
+-- overdub={ [item]=true } } once
 -- per recording, after transport is fully stopped and REAPER has settled.
 -- Enable before recording: enabling midway through a recording ignores that
 -- session because its pre-recording MIDI cannot be identified reliably.
@@ -93,13 +98,13 @@ function M.new(api, options)
             if state == 0 then
                 session.stopped_at = session.stopped_at or now
                 if now - session.stopped_at >= settle then
-                    local items = recorded_items(api, project, session)
+                    local items, overdub = recorded_items(api, project, session)
                     session = nil
                     baseline_tracks = armed_tracks(api, project)
                     baseline = snapshot(api, project, baseline_tracks)
                     revision = api.GetProjectStateChangeCount and api.GetProjectStateChangeCount(project)
                     previous_recording = false
-                    if #items > 0 then return { project = project, items = items } end
+                    if #items > 0 then return { project = project, items = items, overdub = overdub } end
                 end
             else
                 session.stopped_at = nil
