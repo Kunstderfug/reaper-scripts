@@ -1,17 +1,25 @@
 -- Name a new region after the previous take: take_3 -> take_4.
 --
--- "Previous take" is the nearest region before the new one whose name ends in
--- an underscore and a number. The new number is one more than the highest
--- number already used with that same prefix, so names never repeat. With no
--- such region yet, the new region stays unnamed.
+-- "Previous take" is the nearest region before the new one whose name has a
+-- number between underscores, at the end or followed by more text
+-- (take_3, CHOPIN_NOCTURNO_7_voicing). The last such number is the take
+-- number. The new name keeps the text before it and drops any text after it
+-- (CHOPIN_NOCTURNO_7_voicing -> CHOPIN_NOCTURNO_8). The new number is one
+-- more than the highest number already used with that same prefix, so names
+-- never repeat. With no such region yet, the new region stays unnamed.
 local M = {}
 
 local function trim(text) return (text or ''):match('^%s*(.-)%s*$') end
 
--- 'Mvt2_take_07' -> 'Mvt2_take_', '07'
+-- 'Mvt2_take_07' -> 'Mvt2_take_', '07', ''
+-- 'CHOPIN_NOCTURNO_7_voicing' -> 'CHOPIN_NOCTURNO_', '7', '_voicing'
 function M.parse(name)
-    local prefix, digits = trim(name):match('^(.+_)(%d+)$')
-    if prefix then return prefix, digits end
+    name = trim(name)
+    local prefix, digits = name:match('^(.+_)(%d+)$')
+    if prefix then return prefix, digits, '' end
+    local suffix
+    prefix, digits, suffix = name:match('^(.+_)(%d+)(_.*)$')
+    if prefix then return prefix, digits, suffix end
 end
 
 -- regions: { start = seconds, name = string, color = REAPER color }. Returns
