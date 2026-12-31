@@ -21,6 +21,13 @@ local name, color = takes.next_name({ c(0, 'Brahms_12', 0x1000001), c(50, 'Mozar
 assert(name == 'Mozart_3' and color == 0x1000002)
 name, color = takes.next_name({ c(0, 'take_1', 0x1000003), c(5, 'take_7', 0) }, 10)
 assert(name == 'take_8' and color == 0)
+-- Text after the number is dropped; the number alone decides the series.
+assert(takes.next_name({ r(0, 'CHOPIN_NOCTURNO_7_voicing') }, 10) == 'CHOPIN_NOCTURNO_8')
+assert(takes.next_name({ r(0, 'CHOPIN_NOCTURNO_07_voicing ') }, 10) == 'CHOPIN_NOCTURNO_08')
+assert(takes.next_name({ r(0, 'X_7_voicing'), r(2, 'X_9_tempo'), r(5, 'X_8') }, 10) == 'X_10')
+-- The last number between underscores is the take number.
+assert(takes.next_name({ r(0, 'Op_9_2_voicing') }, 10) == 'Op_9_3')
+assert(takes.next_name({ r(0, 'Op_9_take_2') }, 10) == 'Op_9_take_3')
 -- Non-take names are ignored.
 assert(takes.next_name({ r(0, 'take_2'), r(5, 'take 3'), r(6, '_'), r(7, 'take_3b') }, 10) == 'take_3')
 
